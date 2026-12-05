@@ -27,6 +27,12 @@ _WIN_AUTH_FILE = (
     / "CodeBuddyExtension"
     / "Data/Public/auth/workbuddy-desktop.info"
 )
+# CodeBuddy IDE 使用的同账号登录态（此文件为明文 JSON）
+_WIN_IDE_AUTH_FILE = (
+    Path(os.environ.get("LOCALAPPDATA", ""))
+    / "CodeBuddyExtension"
+    / "Data/Public/auth/Tencent-Cloud.genie-ide-cn@codebuddycn.info"
+)
 _MAC_AUTH_FILE = (
     Path.home()
     / "Library/Application Support/CodeBuddyExtension"
@@ -103,18 +109,25 @@ def load_credentials() -> dict | None:
         log(f"  使用环境变量 (账号: {creds['account_name']})")
         return creds
 
-    for auth_file, label in ((_WIN_AUTH_FILE, "Windows"), (_MAC_AUTH_FILE, "macOS")):
+    for auth_file, label in ((_WIN_AUTH_FILE, "Windows"), (_WIN_IDE_AUTH_FILE, "CodeBuddy IDE"), (_MAC_AUTH_FILE, "macOS")):
         data = _read_local_auth(auth_file)
         if not data:
             continue
-        token = (data.get("auth", {}).get("accessToken") or "").strip()
+        raw_token = data.get("auth", {}).get("accessToken") or ""
+        if isinstance(raw_token, dict):
+            log(f"[!] {label} auth 中的 accessToken 已加密，跳过")
+            continue
+        token = str(raw_token).strip()
         if not token:
             log(f"[x] {label} auth 中未找到 accessToken")
             continue
         account = data.get("account") or {}
+        nickname = account.get("nickname") or ""
+        if isinstance(nickname, dict):
+            nickname = ""
         creds = {
             "access_token": token,
-            "account_name": account.get("nickname") or f"{label}账号",
+            "account_name": nickname or f"{label}账号",
             "uid": (account.get("uid") or "").strip() or None,
             "domain": (data.get("auth", {}).get("domain") or "www.codebuddy.cn").strip(),
             "enterprise_id": (
